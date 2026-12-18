@@ -353,7 +353,13 @@ cells.append(nbf.v4.new_code_cell(
 ))
 
 # Summary & Comparison
-cells.append(nbf.v4.new_markdown_cell("## 4. Ablation Summary & Side-by-Side Loss Curves"))
+cells.append(nbf.v4.new_markdown_cell(
+"""## 4. Ablation Summary & Clean Before/After Smoothness Comparison
+
+Instead of stacking all 7 runs on top of each other, we show:
+1. A **Baseline (Step 1) vs. Final Smooth Model (Step 7)** side-by-side view (Train, Val, and Test reference line).
+2. A **clean small-multiples grid** showing each ablation step in its own panel with a shared y-axis."""
+))
 cells.append(nbf.v4.new_code_cell(
 """print(f"{'Experiment':<38} {'Params':>9} {'Ep':>3} {'TestAcc':>8} {'TestLoss':>9} {'ValTV':>7} {'ValUp':>7} {'GapEnd':>7}")
 print("-" * 92)
@@ -364,25 +370,51 @@ for r in results:
         f"{r['val_tv']:>7.4f} {r['val_up']:>7.4f} {r['gap_end']:>7.4f}"
     )
 
-fig, axes = plt.subplots(1, 2, figsize=(16, 5.5))
-for r in results:
-    ep = range(1, len(r['history']['val_loss']) + 1)
-    axes[0].plot(ep, r['history']['val_loss'], label=f"{r['name']} ({r['test_acc']*100:.2f}%)", linewidth=2)
-    axes[1].plot(ep, r['history']['loss'], label=r['name'], linewidth=2)
+# 1) Side-by-side: Baseline (Step 1) vs Final Smooth Model (Step 7)
+base, final = results[0], results[-1]
+fig, axes = plt.subplots(1, 2, figsize=(15, 5), sharey=True)
 
-axes[0].set_title("Validation Loss Across All Ablations")
-axes[0].set_xlabel("Epoch")
-axes[0].set_ylabel("Validation Loss")
-axes[0].set_ylim(0, 0.20)
-axes[0].legend(fontsize=8.5)
-axes[0].grid(True, alpha=0.3)
+for ax, r, title in [
+    (axes[0], base, f"Before — {base['name']}\\nTest Acc: {base['test_acc']*100:.2f}% | Test Loss: {base['test_loss']:.4f}"),
+    (axes[1], final, f"After — {final['name']}\\nTest Acc: {final['test_acc']*100:.2f}% | Test Loss: {final['test_loss']:.4f}"),
+]:
+    ep = range(1, len(r['history']['loss']) + 1)
+    ax.plot(ep, r['history']['loss'], label='Train Loss', linewidth=2.2, color='#1f77b4')
+    ax.plot(ep, r['history']['val_loss'], label='Val Loss', linewidth=2.2, color='#ff7f0e')
+    ax.axhline(r['test_loss'], label=f"Test Loss ({r['test_loss']:.4f})", linestyle='--', linewidth=1.6, color='#2ca02c')
+    ax.set_title(title, fontsize=11)
+    ax.set_xlabel('Epoch')
+    ax.set_ylabel('Loss')
+    ax.set_ylim(0, 0.25)
+    ax.legend(loc='upper right')
+    ax.grid(True, alpha=0.3)
 
-axes[1].set_title("Training Loss Across All Ablations")
-axes[1].set_xlabel("Epoch")
-axes[1].set_ylabel("Training Loss")
-axes[1].set_ylim(0, 0.25)
-axes[1].legend(fontsize=8.5)
-axes[1].grid(True, alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+# 2) Small-multiples grid: every ablation step in its own panel (zero overlap)
+n = len(results)
+cols = 4
+rows = (n + cols - 1) // cols
+fig, axes = plt.subplots(rows, cols, figsize=(18, 4.2 * rows), sharey=True)
+axes = axes.flatten()
+
+for idx, r in enumerate(results):
+    ax = axes[idx]
+    ep = range(1, len(r['history']['loss']) + 1)
+    ax.plot(ep, r['history']['loss'], label='Train', linewidth=2, color='#1f77b4')
+    ax.plot(ep, r['history']['val_loss'], label='Val', linewidth=2, color='#ff7f0e')
+    ax.axhline(r['test_loss'], linestyle='--', linewidth=1.3, color='#2ca02c', label=f"Test ({r['test_loss']:.3f})")
+    ax.set_title(f"{r['name']}\\nTest Acc: {r['test_acc']*100:.2f}%", fontsize=9.5)
+    ax.set_xlabel('Epoch')
+    if idx % cols == 0:
+        ax.set_ylabel('Loss')
+    ax.set_ylim(0, 0.25)
+    ax.legend(fontsize=8, loc='upper right')
+    ax.grid(True, alpha=0.3)
+
+for idx in range(n, len(axes)):
+    axes[idx].axis('off')
 
 plt.tight_layout()
 plt.show()"""
